@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>가스 누출량 계산기 (v4 - 상세 과정 표시)</title>
+    <style>
+        body { font-family: 'Malgun Gothic', sans-serif; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; padding: 20px 0; background-color: #f0f2f5; }
+        .calculator { background: #fff; padding: 30px; border-radius: 10px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); width: 450px; }
+        h1 { text-align: center; color: #333; }
+        .input-group, .radio-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; color: #555; font-weight: bold; }
+        input[type="number"] { width: calc(100% - 22px); padding: 10px; border: 1px solid #ccc; border-radius: 5px; }
+        input[type="radio"] { margin-right: 5px; }
+        .radio-options label { font-weight: normal; display: inline-block; margin-right: 15px; }
+        button { width: 100%; padding: 12px; background-color: #007bff; color: white; border: none; border-radius: 5px; cursor: pointer; font-size: 16px; margin-top: 10px; }
+        #result { margin-top: 20px; font-size: 1.2em; font-weight: bold; text-align: center; color: #d9534f; }
+        #formulaDisplay { margin-top: 20px; padding: 15px; border: 1px solid #e0e0e0; border-radius: 5px; background-color: #f9f9f9; font-size: 0.9em; line-height: 1.8; }
+        #formulaDisplay h3 { margin-top: 0; }
+        #holeDiameterGroup { display: none; }
+    </style>
+</head>
+<body>
+
+    <div class="calculator">
+        <h1>가스 누출량 계산기 💨</h1>
+
+        <div class="radio-group">
+            <label>파손 유형 선택</label>
+            <div class="radio-options">
+                <label><input type="radio" name="damageType" value="severed" checked onchange="toggleHoleInput()"> 완전 절단</label>
+                <label><input type="radio" name="damageType" value="partial" onchange="toggleHoleInput()"> 일부 파손</label>
+            </div>
+        </div>
+        
+        <div class="input-group">
+            <label for="outerDiameter">배관 외경 (mm)</label>
+            <input type="number" id="outerDiameter" value="110">
+        </div>
+        <div class="input-group">
+            <label for="sdr">배관 SDR</label>
+            <input type="number" id="sdr" value="11">
+        </div>
+        
+        <div class="input-group" id="holeDiameterGroup">
+            <label for="holeDiameter">파손 구경 (mm)</label>
+            <input type="number" id="holeDiameter" value="10">
+        </div>
+
+        <div class="input-group">
+            <label for="pressure">누출 압력 (kPa)</label>
+            <input type="number" id="pressure" value="2.2">
+        </div>
+        <div class="input-group">
+            <label for="duration">누출 시간 (시간)</label>
+            <input type="number" id="duration" value="1">
+        </div>
+
+        <button onclick="calculateLeak()">계산하기</button>
+        <p id="result"></p>
+        <div id="formulaDisplay"></div>
+    </div>
+
+    <script>
+        function toggleHoleInput() {
+            document.getElementById('holeDiameterGroup').style.display = 
+                document.querySelector('input[name="damageType"]:checked').value === 'partial' ? 'block' : 'none';
+        }
+
+        function calculateLeak() {
+            const damageType = document.querySelector('input[name="damageType"]:checked').value;
+            const pressure_kPa = parseFloat(document.getElementById('pressure').value);
+            const duration_hr = parseFloat(document.getElementById('duration').value);
+            const Cd = 0.61, rho = 0.7; // 유출계수, 가스밀도
+
+            let area = 0;
+            let formulaText = '<h3>📝 계산 과정 (모든 숫자 표시):</h3>';
+
+            // 1. 단위 변환 과정 표시
+            const pressure_Pa = pressure_kPa * 1000;
+            const duration_sec = duration_hr * 3600;
+            formulaText += `<p><b>1. 단위 변환</b><br>`;
+            formulaText += `&nbsp;• 압력: ${pressure_kPa} kPa × 1000 = <b>${pressure_Pa} Pa</b><br>`;
+            formulaText += `&nbsp;• 시간: ${duration_hr} 시간 × 3600 = <b>${duration_sec} 초</b></p>`;
+
+            // 2. 누출 면적 계산 과정 표시
+            formulaText += `<p><b>2. 누출 면적 (A) 계산</b><br>`;
+            if (damageType === 'severed') {
+                const od_mm = parseFloat(document.getElementById('outerDiameter').value);
+                const sdr = parseFloat(document.getElementById('sdr').value);
+                const id_m = (od_mm - 2 * (od_mm / sdr)) / 1000;
+                area = Math.PI * Math.pow(id_m / 2, 2);
+                formulaText += `&nbsp;• 내경: ${od_mm} - (2×(${od_mm}÷${sdr})) = ${(id_m * 1000).toFixed(1)} mm<br>`;
+                formulaText += `&nbsp;• 면적: 3.14 × (${(id_m * 1000 / 2).toFixed(1)} mm)² = <b>${area.toFixed(6)} m²</b></p>`;
+            } else {
+                const hole_mm = parseFloat(document.getElementById('holeDiameter').value);
+                const hole_m = hole_mm / 1000;
+                area = Math.PI * Math.pow(hole_m / 2, 2);
+                formulaText += `&nbsp;• 면적: 3.14 × (${(hole_mm / 2).toFixed(1)} mm)² = <b>${area.toFixed(6)} m²</b></p>`;
+            }
+
+            // 3. 누출량 계산 과정 표시
+            const velocity = Math.sqrt((2 * pressure_Pa) / rho);
+            const Q_per_sec = Cd * area * velocity;
+            const totalLeakage = Q_per_sec * duration_sec;
+            
+            formulaText += `<p><b>3. 누출량 계산</b><br>`;
+            formulaText += `&nbsp;• 속도(v): √((2 × ${pressure_Pa}) / 0.7) = <b>${velocity.toFixed(2)} m/s</b><br>`;
+            formulaText += `&nbsp;• 초당량(Q): 0.61 × ${area.toFixed(6)} × ${velocity.toFixed(2)} = <b>${Q_per_sec.toFixed(6)} m³/s</b><br>`;
+            formulaText += `&nbsp;• 총 누출량: ${Q_per_sec.toFixed(6)} × ${duration_sec} = <b>${totalLeakage.toFixed(2)} m³</b></p>`;
+
+            // 결과 표시
+            const resultElement = document.getElementById('result');
+            const formulaDisplayElement = document.getElementById('formulaDisplay');
+            if (isNaN(totalLeakage) || totalLeakage <= 0) {
+                resultElement.textContent = "올바른 숫자를 입력하세요.";
+                formulaDisplayElement.innerHTML = "";
+            } else {
+                resultElement.textContent = `총 누출량: 약 ${totalLeakage.toFixed(2)} m³`;
+                formulaDisplayElement.innerHTML = formulaText;
+            }
+        }
+    </script>
+
+</body>
+</html>
